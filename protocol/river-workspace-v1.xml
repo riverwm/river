@@ -1,0 +1,338 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<protocol name="ext_workspace_v1">
+  <copyright>
+    SPDX-FileCopyrightText: © 2026 Kirill Primak
+    SPDX-FileCopyrightText: © 2026 Isaac Freund
+    SPDX-License-Identifier: MIT
+
+    Permission is hereby granted, free of charge, to any person obtaining a copy
+    of this software and associated documentation files (the "Software"), to
+    deal in the Software without restriction, including without limitation the
+    rights to use, copy, modify, merge, publish, distribute, sublicense, and/or
+    sell copies of the Software, and to permit persons to whom the Software is
+    furnished to do so, subject to the following conditions:
+
+    The above copyright notice and this permission notice shall be included in
+    all copies or substantial portions of the Software.
+
+    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+    IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+    FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+    AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+    LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+    FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
+    IN THE SOFTWARE.
+  </copyright>
+
+  <description summary="expose window manager workspace state">
+    This protocol allows the river-window-management-v1 window manager to expose
+    workspace state to ext-workspace-v1 clients and respond to their requests.
+
+    The key words "must", "must not", "required", "shall", "shall not",
+    "should", "should not", "recommended", "may", and "optional" in this
+    document are to be interpreted as described in IETF RFC 2119.
+  </description>
+
+  <interface name="river_workspace_manager_v1" version="1">
+    <description summary="workspace manager global interface">
+      This global interface must only be advertised after the
+      river_window_manager_v1 global has been advertised.
+
+      All requests except for the destroy request will be ignored unless the
+      client is the active river window manager.
+    </description>
+
+    <request name="destroy" type="destructor">
+      <description summary="destroy the river_workspace_manager_v1 object">
+        This request indicates that the client will no longer use the
+        river_workspace_manager_v1 object.
+      </description>
+    </request>
+
+    <request name="create_workspace_group">
+      <description summary="create a new workspace group">
+        Create a new workspace group which will be exposed by the compositor
+        through the ext_workspace_manager_v1.workspace_group event.
+
+        This request modifies window management state and may only be made as
+        part of a manage sequence, see the river_window_manager_v1 description.
+      </description>
+      <arg name="id" type="new_id" interface="river_workspace_group_v1"
+        summary="new group"/>
+      <arg name="capabilities" type="uint" enum="river_workspace_group_v1.capabilities"
+        summary="initial group capabilities"/>
+    </request>
+  </interface>
+
+  <interface name="river_workspace_group_v1" version="1">
+    <description summary="a set of workspaces associated with a set of outputs">
+      A workspace group has a set of member workspaces and a set of associated
+      outputs.
+
+      For example, a window manager with a set of workspaces for each output may
+      advertise a separate workspace group and set of workspaces for each output
+      while a window manager in which workspaces span all outputs may only
+      advertise a single workspace group for all outputs and workspaces.
+
+      See also ext_workspace_group_handle_v1.
+    </description>
+
+    <request name="destroy" type="destructor">
+      <description summary="destroy the river_workspace_group_v1 object">
+        This request indicates that the client will no longer use the
+        river_workspace_group_v1 object, that the workspace group no longer
+        exists, and that the corresponding ext_workspace_group_handle_v1 should
+        be removed by the compositor.
+
+        All river_workspace_v1 objects currently assigned to the removed
+        river_workspace_group_v1 become inert and their corresponding
+        ext_workspace_handle_v1 objects are removed.
+
+        The resulting ext-workspace-v1 changes are applied with the next manage
+        sequence.
+      </description>
+    </request>
+
+    <enum name="capabilities" bitfield="true">
+      <entry name="create_workspace" value="1"
+        summary="allow ext_workspace_group_handle_v1.create_workspace requests"/>
+    </enum>
+
+    <request name="set_capabilities">
+      <description summary="set capabilities of the group">
+        Set the new capabilities of the group.
+
+        This request modifies window management state and may only be made as
+        part of a manage sequence, see the river_window_manager_v1 description.
+      </description>
+      <arg name="capabilities" type="uint" enum="river_workspace_group_v1.capabilities"
+        summary="new capabilities"/>
+    </request>
+
+    <request name="output_add">
+      <description summary="add an output to the group">
+        Add an output to the set of outputs associated with the group.
+
+        This request modifies window management state and may only be made as
+        part of a manage sequence, see the river_window_manager_v1 description.
+      </description>
+      <arg name="output" type="object" interface="river_output_v1"
+        summary="output added"/>
+    </request>
+
+    <request name="output_remove">
+      <description summary="remove an output from the group">
+        Remove an output from the set of outputs associated with the group.
+
+        This request modifies window management state and may only be made as
+        part of a manage sequence, see the river_window_manager_v1 description.
+      </description>
+      <arg name="output" type="object" interface="river_output_v1"
+        summary="output removed"/>
+    </request>
+
+    <request name="create_workspace">
+      <description summary="create a new workspace in the group">
+        Create a new workspace in the workspace group.
+
+        The identifier argument is an optional identifier that is expected to be
+        stable across multiple sessions and can be used by clients to store e.g.
+        workspace preferences. If the workspace is expected to be stable across
+        multiple sessions, the identifier argument should be set to null. The
+        identifier is not human readable.
+
+        The name argument must be human-readable and is user-facing but is not
+        required to be unique nor stable across sessions.
+
+        This request modifies window management state and may only be made as
+        part of a manage sequence, see the river_window_manager_v1 description.
+      </description>
+      <arg name="id" type="new_id" interface="river_workspace_v1"
+        summary="new workspace"/>
+      <arg name="identifier" type="string" allow-null="true"
+        summary="optional workspace id"/>
+      <arg name="name" type="string" summary="initial workspace name"/>
+      <arg name="capabilities" type="uint" enum="river_workspace_v1.capabilities"
+        summary="initial workspace capabilities"/>
+    </request>
+
+    <event name="create_workspace_requested">
+      <description summary="a client requested that a new workspace be created">
+        An ext-workspace-v1 client requested that a new workspace be created.
+
+        This event will be followed by a river_window_manager_v1.manage_start
+        event after all other new state has been sent by the server.
+      </description>
+      <arg name="name" type="string" summary="requested workspace name"/>
+    </event>
+  </interface>
+
+  <interface name="river_workspace_v1" version="1">
+    <description summary="a window management workspace">
+      A workspace is a group of windows with a user-facing name and exposed to
+      ext-workspace-v1 clients. The window manager may also convey further information
+      to ext-workspace-v1 clients such as active/urgent/hidden states and
+      workspace coordinates.
+
+      See also ext_workspace_handle_v1.
+    </description>
+
+    <enum name="error">
+      <entry name="invalid_coordinates" value="0"/>
+    </enum>
+
+    <request name="destroy" type="destructor">
+      <description summary="destroy the river_workspace_v1 object">
+        This request indicates that the client will no longer use the
+        river_workspace_v1 object, that the workspace no longer exists, and that
+        the corresponding ext_workspace_handle_v1 should be removed by the
+        compositor.
+
+        After this request is made, the river_workspace_v1 object is inert and
+        all further requests are ignored except destroy.
+
+        The resulting ext-workspace-v1 changes are applied with the next manage
+        sequence.
+      </description>
+    </request>
+
+    <request name="assign">
+      <description summary="update workspace group assignment">
+        Assign the workspace to a different workspace group. Workspaces are only
+        part of a single group at a time and this request removes the workspaces
+        from its previous group.
+
+        This request modifies window management state and may only be made as
+        part of a manage sequence, see the river_window_manager_v1 description.
+      </description>
+      <arg name="group" type="object" interface="river_workspace_group_v1"/>
+    </request>
+
+    <request name="set_name">
+      <description summary="set the user-facing workspace name">
+        The name must be human-readable and is user-facing but is not required
+        to be unique nor stable across sessions.
+
+        This request modifies window management state and may only be made as
+        part of a manage sequence, see the river_window_manager_v1 description.
+      </description>
+      <arg name="name" type="string"/>
+    </request>
+
+    <request name="set_coordinates">
+      <description summary="set workspace coordinates">
+        This event is used to organize workspaces into an N-dimensional grid
+        within a workspace group. If supported, this request should be made as
+        part of the manage sequence in which the workspace is created and made
+        again whenever the coordinates of the workspace change.
+
+        If the window manager arranges workspaces sequentially but not
+        spatially, this request should be made with 1D coordinates corresponding
+        to the workspace numbers/order.
+
+        Window managers should not send this event if they arrange
+        workspaces neither spatially nor sequentially.
+
+        An empty coordinates array indicates that the window manager no longer
+        arranges workspaces spatially or sequentially.
+
+        The coordinates array is an ordered array of unsigned 32-bit integers.
+        By convention, the first integer in the array is the X coordinate,
+        the second integer the Y coordinate, etc. The window manager may use
+        an arbitrary number of dimensions indicated by the length of the array.
+
+        Within a workspace group, workspaces must have unique coordinates of the
+        same dimension.
+
+        This request modifies window management state and may only be made as
+        part of a manage sequence, see the river_window_manager_v1 description.
+      </description>
+      <arg name="coordinates" type="array"/>
+    </request>
+
+    <enum name="state" bitfield="true">
+      <entry name="default" value="0" summary="default state"/>
+      <entry name="active" value="1" summary="the workspace is active"/>
+      <entry name="urgent" value="2" summary="the workspace requests attention"/>
+      <entry name="hidden" value="4">
+        <description summary="the workspace is hidden">
+          The workspace is not visible in its workspace group, and clients
+          attempting to visualize the window manager workspace state should not
+          display it.
+        </description>
+      </entry>
+    </enum>
+
+    <request name="set_state">
+      <description summary="set new workspace state">
+        Set the new workspace state. If this request is never made, the state is
+        river_workspace_v1.state.default.
+
+        This request modifies window management state and may only be made as
+        part of a manage sequence, see the river_window_manager_v1 description.
+      </description>
+      <arg name="state" type="uint" enum="state" summary="new state"/>
+    </request>
+
+    <enum name="capabilities" bitfield="true">
+      <entry name="activate" value="1"
+        summary="allow ext_workspace_handle_v1.activate requests"/>
+      <entry name="deactivate" value="2"
+        summary="allow ext_workspace_handle_v1.deactivate requests"/>
+      <entry name="remove" value="4"
+        summary="allow ext_workspace_handle_v1.remove requests"/>
+      <entry name="assign" value="8"
+        summary="allow ext_workspace_handle_v1.assign requests"/>
+    </enum>
+
+    <request name="set_capabilities">
+      <description summary="set capabilities of the workspace">
+        Set the new capabilities of the workspace.
+
+        This request modifies window management state and may only be made as
+        part of a manage sequence, see the river_window_manager_v1 description.
+      </description>
+      <arg name="capabilities" type="uint" enum="river_workspace_v1.capabilities"
+        summary="new capabilities"/>
+    </request>
+
+    <event name="activate_requested">
+      <description summary="workspace activation requested">
+        An ext-workspace-v1 client requested that the workspace be activated.
+
+        This event will be followed by a river_window_manager_v1.manage_start
+        event after all other new state has been sent by the server.
+      </description>
+    </event>
+
+    <event name="deactivate_requested">
+      <description summary="workspace deactivation requested">
+        An ext-workspace-v1 client requested that the workspace be deactivated.
+
+        This event will be followed by a river_window_manager_v1.manage_start
+        event after all other new state has been sent by the server.
+      </description>
+    </event>
+
+    <event name="assign_requested">
+      <description summary="workspace assignment requested">
+        An ext-workspace-v1 client requested that the workspace be assigned to a
+        given workspace group.
+
+        This event will be followed by a river_window_manager_v1.manage_start
+        event after all other new state has been sent by the server.
+      </description>
+      <arg name="group" type="object" interface="river_workspace_group_v1"
+        summary="the requested workspace group"/>
+    </event>
+
+    <event name="remove_requested">
+      <description summary="workspace removal requested">
+        An ext-workspace-v1 client requested that the workspace be removed.
+
+        This event will be followed by a river_window_manager_v1.manage_start
+        event after all other new state has been sent by the server.
+      </description>
+    </event>
+  </interface>
+</protocol>
