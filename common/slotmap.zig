@@ -28,14 +28,14 @@ pub fn SlotMap(comptime T: type) type {
         slots: std.ArrayListUnmanaged(Slot),
         /// Number of values stored in the map.
         count: u32,
-        /// Index of the first free slot or slots.items.len + 1 if there
+        /// Index of the first free slot or slots.items.len if there
         /// is no free slot.
         first_free: u32,
 
         pub const empty: Map = .{
             .slots = .empty,
             .count = 0,
-            .first_free = 1,
+            .first_free = 0,
         };
 
         pub fn deinit(map: *Map, gpa: mem.Allocator) void {
