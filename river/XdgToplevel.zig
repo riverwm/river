@@ -395,9 +395,9 @@ fn handleRequestFullscreen(listener: *wl.Listener(void)) void {
     if (toplevel.wlr_toplevel.requested.fullscreen) {
         if (toplevel.wlr_toplevel.requested.fullscreen_output) |wlr_output| {
             const output: *Output = @ptrCast(@alignCast(wlr_output.data));
-            toplevel.window.wm_scheduled.fullscreen_requested = .{ .fullscreen = output };
+            toplevel.window.wm_scheduled.fullscreen_requested = .{ .fullscreen_output = output.ref };
         } else {
-            toplevel.window.wm_scheduled.fullscreen_requested = .{ .fullscreen = null };
+            toplevel.window.wm_scheduled.fullscreen_requested = .fullscreen;
         }
     } else {
         toplevel.window.wm_scheduled.fullscreen_requested = .exit;

@@ -51,7 +51,10 @@ const Impl = union(enum) {
 
 pub const FullscreenRequest = union(enum) {
     no_request,
-    fullscreen: ?*Output,
+    /// Fullscreen with no output hint specified
+    fullscreen,
+    /// Fullscreen with an output hint
+    fullscreen_output: Output.Ref,
     exit,
 };
 
@@ -73,7 +76,7 @@ const WmRequested = struct {
     capabilities: river.WindowV1.Capabilities,
     resizing: bool,
     maximized: bool,
-    fullscreen: ?*Output,
+    fullscreen: ?Output.Ref,
     inform_fullscreen: bool,
     close: bool,
 
@@ -491,8 +494,9 @@ pub fn manageStart(window: *Window) void {
             }
             switch (scheduled.fullscreen_requested) {
                 .no_request => {},
-                .fullscreen => |output_hint| {
-                    if (output_hint) |output| {
+                .fullscreen => window_v1.sendFullscreenRequested(null),
+                .fullscreen_output => |output_ref| {
+                    if (output_ref.get()) |output| {
                         window_v1.sendFullscreenRequested(output.object);
                     } else {
                         window_v1.sendFullscreenRequested(null);
@@ -726,7 +730,7 @@ fn handleRequest(
             if (!server.wm.ensureWindowing()) return;
             const data = args.output.getUserData() orelse return;
             const output: *Output = @ptrCast(@alignCast(data));
-            wm_requested.fullscreen = output;
+            wm_requested.fullscreen = output.ref;
         },
         .exit_fullscreen => {
             if (!server.wm.ensureWindowing()) return;
@@ -817,7 +821,8 @@ pub fn manageFinish(window: *Window) bool {
     }
 
     const width, const height = blk: {
-        if (wm_requested.fullscreen) |output| {
+        const fullscreen_output = if (wm_requested.fullscreen) |ref| ref.get() else null;
+        if (fullscreen_output) |output| {
             const width, const height = output.sent.dimensions();
             if (window.configure_sent.width != width or
                 window.configure_sent.height != height)
@@ -960,7 +965,8 @@ pub fn renderFinish(window: *Window) void {
 
     var clip: wlr.Box = requested.clip;
     var content_clip: wlr.Box = requested.content_clip;
-    if (window.wm_requested.fullscreen) |output| {
+    const fullscreen_output = if (window.wm_requested.fullscreen) |ref| ref.get() else null;
+    if (fullscreen_output) |output| {
         window.box.x = output.sent.x;
         window.box.y = output.sent.y;
         window.fullscreen_background.node.setEnabled(true);

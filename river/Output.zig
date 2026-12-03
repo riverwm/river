@@ -138,7 +138,7 @@ pub const Ref = packed struct {
     key: SlotMap(*Output).Key,
 
     pub fn get(ref: Ref) ?*Output {
-        return server.wm.windows.get(ref.key);
+        return server.om.outputs.get(ref.key);
     }
 };
 
@@ -391,22 +391,6 @@ pub fn manageStart(output: *Output) void {
 
             if (output.scheduled.state == .destroying) {
                 assert(output.wlr_output == null);
-                {
-                    var it = server.wm.windows.iterator();
-                    while (it.next()) |window| {
-                        switch (window.wm_scheduled.fullscreen_requested) {
-                            .fullscreen => |output_hint| {
-                                if (output_hint == output) {
-                                    window.wm_scheduled.fullscreen_requested = .{ .fullscreen = null };
-                                }
-                            },
-                            .no_request, .exit => {},
-                        }
-                        if (window.wm_requested.fullscreen == output) {
-                            window.wm_requested.fullscreen = null;
-                        }
-                    }
-                }
                 output.link_sent.remove();
                 server.om.outputs.remove(output.ref.key);
                 util.gpa.destroy(output);
