@@ -44,6 +44,8 @@ power_manager_set_mode: wl.Listener(*wlr.OutputPowerManagerV1.event.SetMode) = .
 
 gamma_control_manager: *wlr.GammaControlManagerV1,
 
+/// To simplify window management code, references to outputs are invalidated
+/// whenever outputs are hard disabled even if they are not destroyed.
 outputs: SlotMap(*Output) = .empty,
 
 pub fn init(om: *OutputManager) !void {
