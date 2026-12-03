@@ -77,7 +77,7 @@ fn handleRequest(
     switch (request) {
         .destroy => layer_shell_output_v1.destroy(),
         .set_default => {
-            var it = server.om.outputs.iterator(.forward);
+            var it = server.om.outputs.iterator();
             while (it.next()) |output| {
                 output.layer_shell.requested.default = false;
             }

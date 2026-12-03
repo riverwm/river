@@ -135,14 +135,15 @@ fn handleNewSurface(_: *wl.Listener(*wlr.LayerSurfaceV1), wlr_layer_surface: *wl
     }
 
     if (wlr_layer_surface.output == null) {
-        var it = server.om.outputs.iterator(.forward);
+        var it = server.om.outputs.iterator();
         while (it.next()) |output| {
             if (output.layer_shell.requested.default) {
                 wlr_layer_surface.output = output.wlr_output;
                 break;
             }
         } else {
-            if (server.om.outputs.first()) |output| {
+            it = server.om.outputs.iterator();
+            if (it.next()) |output| {
                 log.info("window manager did not set default layer surface output, choosing arbitrary output", .{});
                 wlr_layer_surface.output = output.wlr_output;
             } else {

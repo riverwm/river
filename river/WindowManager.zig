@@ -139,7 +139,7 @@ fn handleDestroy(_: *river.WindowManagerV1, wm: *WindowManager) void {
     wm.object = null;
     wm.sent.session_locked = false;
     {
-        var it = server.om.outputs.iterator(.forward);
+        var it = server.om.outputs.iterator();
         while (it.next()) |output| output.makeInert();
     }
     {
@@ -323,7 +323,7 @@ fn manageStart(wm: *WindowManager) void {
 
     server.om.autoLayout();
     {
-        var it = server.om.outputs.safeIterator(.forward);
+        var it = server.om.outputs.iterator();
         while (it.next()) |output| output.manageStart();
     }
 
