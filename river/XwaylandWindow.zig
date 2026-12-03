@@ -208,7 +208,7 @@ pub fn handleMap(listener: *wl.Listener(void)) void {
     };
 
     if (xwindow.xsurface.fullscreen) {
-        window.wm_scheduled.fullscreen_requested = .{ .fullscreen = null };
+        window.wm_scheduled.fullscreen_requested = .fullscreen;
     }
 
     window.state = .initialized;
@@ -331,7 +331,7 @@ fn handleRequestMaximize(listener: *wl.Listener(void)) void {
 fn handleRequestFullscreen(listener: *wl.Listener(void)) void {
     const xwindow: *XwaylandWindow = @fieldParentPtr("request_fullscreen", listener);
     if (xwindow.xsurface.fullscreen) {
-        xwindow.window.wm_scheduled.fullscreen_requested = .{ .fullscreen = null };
+        xwindow.window.wm_scheduled.fullscreen_requested = .fullscreen;
     } else {
         xwindow.window.wm_scheduled.fullscreen_requested = .exit;
     }
