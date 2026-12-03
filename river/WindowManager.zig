@@ -150,6 +150,7 @@ fn handleDestroy(_: *river.WindowManagerV1, wm: *WindowManager) void {
         var it = wm.windows.iterator();
         while (it.next()) |window| window.makeInert();
     }
+    server.workspace_manager.makeInert();
     switch (wm.state) {
         .idle => {},
         .inflight_configures => {},
@@ -341,6 +342,8 @@ fn manageStart(wm: *WindowManager) void {
         while (it.next()) |seat| seat.manageStart();
     }
 
+    server.workspace_manager.manageStart();
+
     if (wm.object) |wm_v1| {
         wm_v1.sendManageStart();
     } else {
@@ -374,6 +377,8 @@ pub fn manageFinish(wm: *WindowManager) void {
             }
         }
     }
+
+    server.workspace_manager.manageFinish();
 
     log.debug("sent {} tracked configure(s)", .{wm.state.inflight_configures});
 

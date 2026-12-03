@@ -185,6 +185,7 @@ current: State,
 rendering_current: RenderingState = .init,
 
 destroy: wl.Listener(*wlr.Output) = .init(handleDestroy),
+bind: wl.Listener(*wlr.Output.event.Bind) = .init(handleBind),
 request_state: wl.Listener(*wlr.Output.event.RequestState) = .init(handleRequestState),
 frame: wl.Listener(*wlr.Output) = .init(handleFrame),
 present: wl.Listener(*wlr.Output.event.Present) = .init(handlePresent),
@@ -246,6 +247,7 @@ pub fn create(wlr_output: *wlr.Output) !void {
 
     output.link_sent.init();
 
+    wlr_output.events.bind.add(&output.bind);
     wlr_output.events.request_state.add(&output.request_state);
     wlr_output.events.frame.add(&output.frame);
     wlr_output.events.present.add(&output.present);
@@ -309,6 +311,7 @@ fn handleDestroy(listener: *wl.Listener(*wlr.Output), wlr_output: *wlr.Output) v
     }
 
     output.destroy.link.remove();
+    output.bind.link.remove();
     output.request_state.link.remove();
     output.frame.link.remove();
     output.present.link.remove();
@@ -450,6 +453,11 @@ fn handleRequest(
             };
         },
     }
+}
+
+fn handleBind(listener: *wl.Listener(*wlr.Output.event.Bind), event: *wlr.Output.event.Bind) void {
+    const output: *Output = @fieldParentPtr("bind", listener);
+    server.workspace_manager.handleOutputBind(output, event.resource);
 }
 
 fn handleRequestState(listener: *wl.Listener(*wlr.Output.event.RequestState), event: *wlr.Output.event.RequestState) void {

@@ -29,6 +29,7 @@ const TabletTool = @import("TabletTool.zig");
 const TouchGestures = @import("TouchGestures.zig");
 const Window = @import("Window.zig");
 const WindowManager = @import("WindowManager.zig");
+const WorkspaceManager = @import("WorkspaceManager.zig");
 const XdgDecoration = @import("XdgDecoration.zig");
 const XdgToplevel = @import("XdgToplevel.zig");
 const XkbBindings = @import("XkbBindings.zig");
@@ -103,6 +104,7 @@ wm: WindowManager,
 xkb_bindings: XkbBindings,
 touch_gestures: TouchGestures,
 layer_shell: LayerShell,
+workspace_manager: WorkspaceManager,
 
 xwayland: if (build_options.xwayland) ?*wlr.Xwayland else void = if (build_options.xwayland) null,
 new_xsurface: if (build_options.xwayland) wl.Listener(*wlr.XwaylandSurface) else void =
@@ -199,6 +201,7 @@ pub fn init(server: *Server, runtime_xwayland: bool) !void {
         .xkb_bindings = undefined,
         .touch_gestures = undefined,
         .layer_shell = undefined,
+        .workspace_manager = undefined,
     };
 
     if (renderer.getTextureFormats(@backingInt(wlr.BufferCap.dmabuf)) != null) {
@@ -237,6 +240,7 @@ pub fn init(server: *Server, runtime_xwayland: bool) !void {
     try server.xkb_bindings.init();
     try server.touch_gestures.init();
     try server.layer_shell.init();
+    try server.workspace_manager.init();
     try server.scene.init();
     try server.om.init();
     try server.input_manager.init();
@@ -296,6 +300,7 @@ pub fn deinit(server: *Server) void {
     server.idle_inhibit_manager.deinit();
     server.lock_manager.deinit();
     server.layer_shell.deinit();
+    server.workspace_manager.deinit();
 
     server.wl_server.destroy();
 }
@@ -385,6 +390,8 @@ fn blocklist(server: *Server, global: *const wl.Global) bool {
         global == server.wm.global or
         global == server.layer_shell.global or
         global == server.layer_shell.wlr_shell.global or
+        global == server.workspace_manager.global or
+        global == server.workspace_manager.global_ext or
         global == server.xkb_bindings.global or
         global == server.touch_gestures.global or
         global == server.screencopy_manager.global or
