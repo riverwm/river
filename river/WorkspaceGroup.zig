@@ -308,4 +308,15 @@ pub fn manageStart(group: *WorkspaceGroup) void {
         var it = group.workspaces.iterator(.forward);
         while (it.next()) |workspace| workspace.manageStart();
     }
+    // Clean up stale references to removed outputs to avoid unbounded growth of the hash map.
+    {
+        var i: usize = 0;
+        while (i < group.requested.outputs.count()) {
+            if (group.requested.outputs.keys()[i].get() == null) {
+                group.requested.outputs.swapRemoveAt(i);
+            } else {
+                i += 1;
+            }
+        }
+    }
 }
