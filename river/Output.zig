@@ -394,6 +394,15 @@ pub fn manageStart(output: *Output) void {
                 output.link_sent.remove();
                 server.om.outputs.remove(output.ref.key);
                 util.gpa.destroy(output);
+            } else {
+                // Invalidate references to hard disabled outputs to simplify
+                // window management logic.
+                if (server.om.outputs.put(util.gpa, output)) |new_key| {
+                    server.om.outputs.remove(output.ref.key);
+                    output.ref.key = new_key;
+                } else |_| {
+                    log.err("out of memory", .{});
+                }
             }
         },
     }
