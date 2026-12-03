@@ -464,7 +464,7 @@ fn gpuResetRecover(server: *Server) !void {
     server.compositor.setRenderer(new_renderer);
 
     {
-        var it = server.om.outputs.iterator(.forward);
+        var it = server.om.outputs.iterator();
         while (it.next()) |output| {
             if (output.wlr_output) |wlr_output| {
                 // This should never fail here as failure with this combination of

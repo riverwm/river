@@ -98,7 +98,7 @@ pub fn init(
         .touch => wlr_device.toTouch().output_name,
         else => null,
     }) |output_name| {
-        var it = server.om.outputs.iterator(.forward);
+        var it = server.om.outputs.iterator();
         while (it.next()) |output| {
             const wlr_output = output.wlr_output orelse continue;
             if (mem.orderZ(u8, output_name, wlr_output.name) == .eq) {

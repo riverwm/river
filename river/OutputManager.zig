@@ -11,6 +11,7 @@ const mem = std.mem;
 const wlr = @import("wlroots");
 const wl = @import("wayland").server.wl;
 const zwlr = @import("wayland").server.zwlr;
+const SlotMap = @import("slotmap").SlotMap;
 
 const server = &@import("main.zig").server;
 const util = @import("util.zig");
@@ -43,8 +44,7 @@ power_manager_set_mode: wl.Listener(*wlr.OutputPowerManagerV1.event.SetMode) = .
 
 gamma_control_manager: *wlr.GammaControlManagerV1,
 
-/// All Outputs that have a corresponding wlr_output.
-outputs: wl.list.Head(Output, .link),
+outputs: SlotMap(*Output) = .empty,
 
 pub fn init(om: *OutputManager) !void {
     const output_layout = try wlr.OutputLayout.create(server.wl_server);
@@ -55,16 +55,12 @@ pub fn init(om: *OutputManager) !void {
 
     om.* = .{
         .output_layout = output_layout,
-        .outputs = undefined,
-
         .presentation = try wlr.Presentation.create(server.wl_server, server.backend, 2),
         .xdg_output_manager = try wlr.XdgOutputManagerV1.create(server.wl_server, output_layout),
         .wlr_output_manager = try wlr.OutputManagerV1.create(server.wl_server),
         .power_manager = try wlr.OutputPowerManagerV1.create(server.wl_server),
         .gamma_control_manager = gamma_control_manager,
     };
-
-    om.outputs.init();
 
     server.backend.events.new_output.add(&om.new_output);
     om.wlr_output_manager.events.apply.add(&om.manager_apply);
@@ -76,8 +72,8 @@ pub fn deinit(om: *OutputManager) void {
     om.manager_apply.link.remove();
     om.manager_test.link.remove();
     om.power_manager_set_mode.link.remove();
-
     om.output_layout.destroy();
+    om.outputs.deinit(util.gpa);
 }
 
 fn handleNewOutput(_: *wl.Listener(*wlr.Output), wlr_output: *wlr.Output) void {
@@ -225,7 +221,7 @@ pub fn autoLayout(om: *OutputManager) void {
     var rightmost_edge: i32 = 0;
     var row_y: i32 = 0;
     {
-        var it = om.outputs.iterator(.forward);
+        var it = om.outputs.iterator();
         while (it.next()) |output| {
             if (output.scheduled.auto_layout) continue;
 
@@ -238,7 +234,7 @@ pub fn autoLayout(om: *OutputManager) void {
     }
     // Place autolayout outputs in a row starting at the rightmost edge.
     {
-        var it = om.outputs.iterator(.forward);
+        var it = om.outputs.iterator();
         while (it.next()) |output| {
             if (!output.scheduled.auto_layout) continue;
 
@@ -446,7 +442,7 @@ fn sendConfig(om: *OutputManager) !void {
     // this destroys all associated config heads as well
     errdefer config.destroy();
 
-    var it = om.outputs.iterator(.forward);
+    var it = om.outputs.iterator();
     while (it.next()) |output| {
         const wlr_output = output.wlr_output orelse continue;
         const head = try wlr.OutputConfigurationV1.Head.create(config, wlr_output);
@@ -473,7 +469,7 @@ fn sendConfig(om: *OutputManager) !void {
 pub fn maxOverlapOutput(om: *OutputManager, box: *const wlr.Box) ?*wlr.Output {
     var max_overlap_area: i32 = 0;
     var max_overlap_output: ?*wlr.Output = null;
-    var it = om.outputs.iterator(.forward);
+    var it = om.outputs.iterator();
     while (it.next()) |output| {
         const wlr_output = output.wlr_output orelse continue;
         var overlap: wlr.Box = undefined;

@@ -14,6 +14,7 @@ const wayland = @import("wayland");
 const wl = wayland.server.wl;
 const zwlr = wayland.server.zwlr;
 const river = wayland.server.river;
+const SlotMap = @import("slotmap").SlotMap;
 
 const server = &@import("main.zig").server;
 const util = @import("util.zig");
@@ -133,6 +134,16 @@ const RenderingState = struct {
     };
 };
 
+pub const Ref = packed struct {
+    key: SlotMap(*Output).Key,
+
+    pub fn get(ref: Ref) ?*Output {
+        return server.wm.windows.get(ref.key);
+    }
+};
+
+ref: Ref,
+
 /// Set to null when the wlr_output is destroyed.
 wlr_output: ?*wlr.Output,
 scene_output: ?*wlr.SceneOutput,
@@ -160,9 +171,6 @@ lock_render_state: enum {
     /// The lock surface buffer has been presented.
     lock_surface,
 } = .blanked,
-
-/// Root.outputs
-link: wl.list.Link,
 
 /// State to be sent to the wm in the next manage sequence.
 scheduled: State,
@@ -198,6 +206,9 @@ pub fn create(wlr_output: *wlr.Output) !void {
 
     if (!wlr_output.initRender(server.allocator, server.renderer)) return error.InitRenderFailed;
 
+    const key = try server.om.outputs.put(util.gpa, output);
+    errdefer server.om.outputs.remove(key);
+
     const initial: State = .{
         .state = .disabled_hard,
         .x = 0,
@@ -210,12 +221,12 @@ pub fn create(wlr_output: *wlr.Output) !void {
         .capture_session_count = 0,
     };
     output.* = .{
+        .ref = .{ .key = key },
         .wlr_output = wlr_output,
         .scene_output = null,
         .scheduled = initial,
         .sent = initial,
         .current = initial,
-        .link = undefined,
         .link_sent = undefined,
     };
     wlr_output.data = output;
@@ -233,7 +244,6 @@ pub fn create(wlr_output: *wlr.Output) !void {
     output.scene_output = try server.scene.wlr_scene.createSceneOutput(wlr_output);
     errdefer comptime unreachable;
 
-    server.om.outputs.append(output);
     output.link_sent.init();
 
     wlr_output.events.request_state.add(&output.request_state);
@@ -397,9 +407,8 @@ pub fn manageStart(output: *Output) void {
                         }
                     }
                 }
-                output.link.remove();
                 output.link_sent.remove();
-
+                server.om.outputs.remove(output.ref.key);
                 util.gpa.destroy(output);
             }
         },

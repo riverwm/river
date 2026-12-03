@@ -135,7 +135,7 @@ pub fn maybeLock(manager: *LockManager) void {
     var all_outputs_blanked = true;
     var all_outputs_rendered_lock_surface = true;
     {
-        var it = server.om.outputs.iterator(.forward);
+        var it = server.om.outputs.iterator();
         while (it.next()) |output| {
             const wlr_output = output.wlr_output orelse continue;
             if (!wlr_output.enabled) continue;
