@@ -348,6 +348,8 @@ pub fn destroy(window: *Window) void {
         .ready, .initialized, .mapped => unreachable,
     }
     assert(window.object == null);
+    assert(window.foreign_toplevel_handle == null);
+    assert(window.wlr_toplevel_handle == null);
 
     {
         var it = server.input_manager.seats.iterator(.forward);
@@ -413,6 +415,15 @@ pub fn manageStart(window: *Window) void {
             window.node.link.init();
 
             window.makeInert();
+
+            if (window.foreign_toplevel_handle) |handle| {
+                handle.destroy();
+                window.foreign_toplevel_handle = null;
+            }
+            if (window.wlr_toplevel_handle) |handle| {
+                handle.destroy();
+                window.wlr_toplevel_handle = null;
+            }
         },
         .ready, .initialized, .mapped => {
             const wm_v1 = server.wm.object orelse return;
@@ -1220,16 +1231,6 @@ pub fn unmap(window: *Window) void {
     window.state = .closing;
 
     server.wm.dirtyWindowing();
-
-    if (window.foreign_toplevel_handle) |handle| {
-        handle.destroy();
-        window.foreign_toplevel_handle = null;
-    }
-
-    if (window.wlr_toplevel_handle) |handle| {
-        handle.destroy();
-        window.wlr_toplevel_handle = null;
-    }
 
     {
         var it = server.input_manager.seats.iterator(.forward);
