@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<protocol name="ext_workspace_v1">
+<protocol name="river_workspace_v1">
   <copyright>
     SPDX-FileCopyrightText: © 2026 Kirill Primak
     SPDX-FileCopyrightText: © 2026 Isaac Freund
