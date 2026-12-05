@@ -223,6 +223,7 @@ pub fn build(b: *Build) !void {
             "river-input-management-v1.xml",
             "river-libinput-config-v1.xml",
             "river-xkb-config-v1.xml",
+            "river-workspace-v1.xml",
         }) |protocol| {
             b.installFile("protocol/" ++ protocol, "share/river-protocols/stable/" ++ protocol);
         }
