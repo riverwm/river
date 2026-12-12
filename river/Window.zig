@@ -561,13 +561,17 @@ pub fn manageStart(window: *Window) void {
 
             if (scheduled.touch_move_requested) |data| {
                 if (data.seat.object) |seat_v1| {
-                    window_v1.sendTouchMoveRequested(seat_v1, data.touch_id);
+                    if (window_v1.getVersion() >= 6) {
+                        window_v1.sendTouchMoveRequested(seat_v1, data.touch_id);
+                    }
                 }
             }
             scheduled.touch_move_requested = null;
             if (scheduled.touch_resize_requested) |data| {
                 if (data.seat.object) |seat_v1| {
-                    window_v1.sendTouchResizeRequested(seat_v1, data.touch_id, data.edges);
+                    if (window_v1.getVersion() >= 6) {
+                        window_v1.sendTouchResizeRequested(seat_v1, data.touch_id, data.edges);
+                    }
                 }
             }
             scheduled.touch_resize_requested = null;
