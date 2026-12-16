@@ -1567,6 +1567,10 @@ fn handleDragDestroy(listener: *wl.Listener(*wlr.Drag), _: *wlr.Drag) void {
     const seat: *Seat = @fieldParentPtr("drag_destroy", listener);
     seat.drag_destroy.link.remove();
 
+    // wlroots drops keyboard enter events during a drag, so send the focus
+    // the window manager set in the meantime now that the grab has ended.
+    seat.keyboardEnterOrLeave(seat.focused.surface());
+
     switch (seat.drag) {
         .none => unreachable,
         .pointer => {
