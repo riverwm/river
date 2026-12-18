@@ -131,7 +131,27 @@ fn handleRequestInert(
     request: river.WindowManagerV1.Request,
     _: ?*anyopaque,
 ) void {
-    if (request == .destroy) object.destroy();
+    switch (request) {
+        .destroy => object.destroy(),
+        // Necessary to handle race when sending e.g. river_window_manager_v1.unavailable
+        .get_shell_surface => |args| {
+            ShellSurface.createInert(
+                object.getClient(),
+                object.getVersion(),
+                args.id,
+            ) catch {
+                object.getClient().postNoMemory();
+                log.err("out of memory", .{});
+                return;
+            };
+        },
+        .stop,
+        .manage_finish,
+        .manage_dirty,
+        .render_finish,
+        .exit_session,
+        => {},
+    }
 }
 
 fn handleDestroy(_: *river.WindowManagerV1, wm: *WindowManager) void {

@@ -58,6 +58,15 @@ pub fn createObject(node: *WmNode, client: *wl.Client, version: u32, id: u32) vo
     node.object = node_v1;
 }
 
+pub fn createInert(client: *wl.Client, version: u32, id: u32) void {
+    const node_v1 = river.NodeV1.create(client, version, id) catch {
+        std.log.err("out of memory", .{});
+        client.postNoMemory();
+        return;
+    };
+    node_v1.setHandler(?*anyopaque, handleRequestInert, null, null);
+}
+
 pub fn makeInert(node: *WmNode) void {
     if (node.object) |node_v1| {
         node_v1.setHandler(?*anyopaque, handleRequestInert, null, null);

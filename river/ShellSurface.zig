@@ -98,6 +98,30 @@ fn roleDestroy(wlr_surface: *wlr.Surface) callconv(.c) void {
     util.gpa.destroy(shell_surface);
 }
 
+pub fn createInert(client: *wl.Client, version: u32, id: u32) !void {
+    const shell_surface_v1 = try river.ShellSurfaceV1.create(client, version, id);
+    shell_surface_v1.setHandler(?*anyopaque, handleRequestInert, null, null);
+}
+
+fn handleRequestInert(
+    shell_surface_v1: *river.ShellSurfaceV1,
+    request: river.ShellSurfaceV1.Request,
+    _: ?*anyopaque,
+) void {
+    switch (request) {
+        .destroy => shell_surface_v1.destroy(),
+        // Necessary to handle race when sending e.g. river_window_manager_v1.unavailable
+        .get_node => |args| {
+            WmNode.createInert(
+                shell_surface_v1.getClient(),
+                shell_surface_v1.getVersion(),
+                args.id,
+            );
+        },
+        .sync_next_commit => {},
+    }
+}
+
 fn handleRequest(
     shell_surface_v1: *river.ShellSurfaceV1,
     request: river.ShellSurfaceV1.Request,
