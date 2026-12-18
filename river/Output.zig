@@ -147,6 +147,8 @@ ref: Ref,
 /// Set to null when the wlr_output is destroyed.
 wlr_output: ?*wlr.Output,
 scene_output: ?*wlr.SceneOutput,
+/// Retries rendering after a failed commit, see handleFrame().
+retry_timer: *wl.EventSource,
 
 object: ?*river.OutputV1 = null,
 layer_shell: LayerShellOutput = .{},
@@ -210,6 +212,9 @@ pub fn create(wlr_output: *wlr.Output) !void {
     const key = try server.om.outputs.put(util.gpa, output);
     errdefer server.om.outputs.remove(key);
 
+    const retry_timer = try server.wl_server.getEventLoop().addTimer(*Output, handleRetryTimer, output);
+    errdefer retry_timer.remove();
+
     const initial: State = .{
         .state = .disabled_hard,
         .x = 0,
@@ -225,6 +230,7 @@ pub fn create(wlr_output: *wlr.Output) !void {
         .ref = .{ .key = key },
         .wlr_output = wlr_output,
         .scene_output = null,
+        .retry_timer = retry_timer,
         .scheduled = initial,
         .sent = initial,
         .current = initial,
@@ -315,6 +321,7 @@ fn handleDestroy(listener: *wl.Listener(*wlr.Output), wlr_output: *wlr.Output) v
     output.request_state.link.remove();
     output.frame.link.remove();
     output.present.link.remove();
+    output.retry_timer.remove();
 
     wlr_output.data = null;
 
@@ -491,13 +498,22 @@ fn handleRequestState(listener: *wl.Listener(*wlr.Output.event.RequestState), ev
 fn handleFrame(listener: *wl.Listener(*wlr.Output), wlr_output: *wlr.Output) void {
     const output: *Output = @fieldParentPtr("frame", listener);
 
-    // TODO this should probably be retried on failure
     output.renderAndCommit() catch |err| switch (err) {
-        error.CommitFailed => log.err("output commit failed for {s}", .{wlr_output.name}),
+        error.CommitFailed => {
+            log.err("output commit failed for {s}", .{wlr_output.name});
+            // wlroots won't emit another frame event until there is new damage,
+            // so retry shortly to make sure the failed frame's content is shown.
+            output.retry_timer.timerUpdate(10) catch wlr_output.scheduleFrame();
+        },
     };
 
     var now = util.timestamp();
     output.scene_output.?.sendFrameDone(&now);
+}
+
+fn handleRetryTimer(output: *Output) c_int {
+    output.wlr_output.?.scheduleFrame();
+    return 0;
 }
 
 fn renderAndCommit(output: *Output) !void {

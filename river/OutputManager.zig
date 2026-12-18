@@ -83,7 +83,7 @@ fn handleNewOutput(_: *wl.Listener(*wlr.Output), wlr_output: *wlr.Output) void {
 
     Output.create(wlr_output) catch |err| {
         switch (err) {
-            error.OutOfMemory => log.err("out of memory", .{}),
+            error.OutOfMemory, error.AddTimerFailed => log.err("out of memory", .{}),
             error.InitRenderFailed => log.err("failed to initialize renderer for output {s}", .{wlr_output.name}),
         }
         wlr_output.destroy();
