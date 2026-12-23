@@ -227,7 +227,7 @@ fn handleRequest(
     switch (request) {
         .destroy => object.destroy(),
         .assign_to_seat => |args| {
-            var it = server.input_manager.seats.iterator(.forward);
+            var it = server.input_manager.seats.iterator();
             while (it.next()) |seat| {
                 if (mem.orderZ(u8, args.name, seat.wlr_seat.name) == .eq) {
                     device.assignToSeat(seat);

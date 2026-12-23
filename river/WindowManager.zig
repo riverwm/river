@@ -163,7 +163,7 @@ fn handleDestroy(_: *river.WindowManagerV1, wm: *WindowManager) void {
         while (it.next()) |output| output.makeInert();
     }
     {
-        var it = server.input_manager.seats.iterator(.forward);
+        var it = server.input_manager.seats.iterator();
         while (it.next()) |seat| seat.makeInert();
     }
     {
@@ -358,7 +358,7 @@ fn manageStart(wm: *WindowManager) void {
     }
 
     {
-        var it = server.input_manager.seats.safeIterator(.forward);
+        var it = server.input_manager.seats.iterator();
         while (it.next()) |seat| seat.manageStart();
     }
 
@@ -568,7 +568,7 @@ fn renderFinish(wm: *WindowManager) void {
     server.om.commitOutputState();
 
     {
-        var it = server.input_manager.seats.iterator(.forward);
+        var it = server.input_manager.seats.iterator();
         while (it.next()) |seat| seat.cursor.updateState();
     }
 

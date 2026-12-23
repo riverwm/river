@@ -97,7 +97,7 @@ fn handleLock(listener: *wl.Listener(*wlr.SessionLockV1), lock: *wlr.SessionLock
         };
 
         {
-            var it = server.input_manager.seats.iterator(.forward);
+            var it = server.input_manager.seats.iterator();
             while (it.next()) |seat| {
                 seat.focus(.none);
             }
@@ -188,7 +188,7 @@ fn handleUnlock(listener: *wl.Listener(void)) void {
     server.scene.locked_tree.node.setEnabled(false);
 
     {
-        var it = server.input_manager.seats.iterator(.forward);
+        var it = server.input_manager.seats.iterator();
         while (it.next()) |seat| {
             seat.focus(.none);
         }

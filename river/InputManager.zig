@@ -19,6 +19,7 @@ const InputRelay = @import("InputRelay.zig");
 const Keyboard = @import("Keyboard.zig");
 const PointerConstraint = @import("PointerConstraint.zig");
 const Seat = @import("Seat.zig");
+const SlotMap = @import("slotmap").SlotMap;
 const TextInput = @import("TextInput.zig");
 const TransientSeatManager = @import("TransientSeatManager.zig");
 
@@ -46,7 +47,7 @@ transient_seat_manager: TransientSeatManager,
 virt_kb_man: *wl.Global,
 
 devices: wl.list.Head(InputDevice, .link),
-seats: wl.list.Head(Seat, .link),
+seats: SlotMap(*Seat) = .empty,
 
 new_virtual_pointer: wl.Listener(*wlr.VirtualPointerManagerV1.event.NewPointer) = .init(handleNewVirtualPointer),
 new_virtual_keyboard: wl.Listener(*wlr.VirtualKeyboardV1) = .init(handleNewVirtualKeyboard),
@@ -72,12 +73,10 @@ pub fn init(input_manager: *InputManager) !void {
 
         .objects = undefined,
         .devices = undefined,
-        .seats = undefined,
         .transient_seat_manager = undefined,
     };
     input_manager.objects.init();
     input_manager.devices.init();
-    input_manager.seats.init();
     try input_manager.transient_seat_manager.init();
 
     try Seat.create(default_seat_name, null);
@@ -110,9 +109,13 @@ pub fn deinit(input_manager: *InputManager) void {
     input_manager.new_input_method.link.remove();
     input_manager.new_text_input.link.remove();
 
-    while (input_manager.seats.first()) |seat| {
-        seat.destroy();
+    {
+        var it = input_manager.seats.iterator();
+        while (it.next()) |seat| {
+            seat.destroy();
+        }
     }
+    input_manager.seats.deinit(util.gpa);
 
     input_manager.transient_seat_manager.deinit();
 }
@@ -162,7 +165,7 @@ fn handleRequest(
             im_v1.postError(.invalid_destroy, "destroy before finished event sent");
         },
         .create_seat => |args| {
-            var it = im.seats.iterator(.forward);
+            var it = im.seats.iterator();
             while (it.next()) |seat| {
                 if (mem.orderZ(u8, args.name, seat.wlr_seat.name) == .eq) {
                     break;
@@ -178,7 +181,7 @@ fn handleRequest(
             }
         },
         .destroy_seat => |args| {
-            var it = im.seats.iterator(.forward);
+            var it = im.seats.iterator();
             _ = it.next(); // skip default seat
             while (it.next()) |seat| {
                 if (mem.orderZ(u8, args.name, seat.wlr_seat.name) == .eq) {
@@ -192,13 +195,13 @@ fn handleRequest(
 }
 
 pub fn defaultSeat(input_manager: *InputManager) *Seat {
-    return input_manager.seats.first().?;
+    return input_manager.seats.get(.{ .generation = 0, .index = 0 }).?;
 }
 
 pub fn processEvents(input_manager: *InputManager) void {
     assert(server.wm.state == .idle);
 
-    var it = input_manager.seats.iterator(.forward);
+    var it = input_manager.seats.iterator();
     while (it.next()) |seat| {
         seat.processEvents();
     }

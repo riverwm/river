@@ -55,7 +55,7 @@ fn destroy(lock_surface: *LockSurface) void {
                 break .{ .lock_surface = @ptrCast(@alignCast(surface.data)) };
         } else .none;
 
-        var seat_it = server.input_manager.seats.iterator(.forward);
+        var seat_it = server.input_manager.seats.iterator();
         while (seat_it.next()) |seat| {
             if (seat.focused == .lock_surface and seat.focused.lock_surface == lock_surface) {
                 seat.focus(new_focus);
@@ -106,7 +106,7 @@ fn handleMap(listener: *wl.Listener(void)) void {
 }
 
 fn updateFocus(lock_surface: *LockSurface) void {
-    var it = server.input_manager.seats.iterator(.forward);
+    var it = server.input_manager.seats.iterator();
     while (it.next()) |seat| {
         if (seat.focused != .lock_surface) {
             seat.focus(.{ .lock_surface = lock_surface });

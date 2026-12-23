@@ -163,7 +163,7 @@ fn handleUnmap(listener: *wl.Listener(void)) void {
 
     // If the unmapped surface is currently focused, pass keyboard focus
     // to the most appropriate surface.
-    var seat_it = server.input_manager.seats.iterator(.forward);
+    var seat_it = server.input_manager.seats.iterator();
     while (seat_it.next()) |seat| {
         if (seat.focused == .window and seat.focused.window.impl == .xwayland and
             seat.focused.window.impl.xwayland.xsurface.pid == override_redirect.xsurface.pid and

@@ -183,7 +183,7 @@ pub fn checkExclusiveFocus(_: *LayerShell) void {
         break :blk null;
     };
 
-    var it = server.input_manager.seats.iterator(.forward);
+    var it = server.input_manager.seats.iterator();
     while (it.next()) |seat| {
         if (to_focus) |layer_surface| {
             seat.layer_shell.scheduled.focus = .{ .exclusive = layer_surface.ref };

@@ -32,6 +32,7 @@ const PointerBinding = @import("PointerBinding.zig");
 const PointerConstraint = @import("PointerConstraint.zig");
 const Scene = @import("Scene.zig");
 const ShellSurface = @import("ShellSurface.zig");
+const SlotMap = @import("slotmap").SlotMap;
 const SyncedVirtKb = @import("SyncedVirtKb.zig");
 const Tablet = @import("Tablet.zig");
 const TouchGesture = @import("TouchGesture.zig");
@@ -230,9 +231,17 @@ const TouchOp = struct {
 
 const touch_points_max = 10;
 
-wlr_seat: *wlr.Seat,
+pub const Ref = packed struct {
+    key: SlotMap(*Seat).Key,
 
-link: wl.list.Link,
+    pub fn get(ref: Ref) ?*Seat {
+        return server.input_manager.seats.get(ref.key);
+    }
+};
+
+ref: Ref,
+
+wlr_seat: *wlr.Seat,
 
 destroying: bool = false,
 
@@ -355,12 +364,15 @@ pub fn create(name: [*:0]const u8, transient: ?*ext.TransientSeatV1) !void {
     var synced_virt_kb_queue: std.Deque(SyncedVirtKbEvent) = try .initCapacity(util.gpa, 128);
     errdefer synced_virt_kb_queue.deinit(util.gpa);
 
+    const key = try server.input_manager.seats.put(util.gpa, seat);
+    errdefer server.input_manager.seats.remove(key);
+
     seat.* = .{
+        .ref = .{ .key = key },
         .wlr_seat = try wlr.Seat.create(server.wl_server, name),
         .event_queue = event_queue,
         .touch_arbitration_timer = touch_arbitration_timer,
         .synced_virt_kb_queue = synced_virt_kb_queue,
-        .link = undefined,
         .link_sent = undefined,
         .xkb_bindings = undefined,
         .pointer_bindings = undefined,
@@ -375,7 +387,6 @@ pub fn create(name: [*:0]const u8, transient: ?*ext.TransientSeatV1) !void {
 
     seat.wlr_seat.data = seat;
 
-    server.input_manager.seats.append(seat);
     seat.link_sent.init();
     server.wm.dirtyWindowing();
 
@@ -458,7 +469,6 @@ pub fn destroy(seat: *Seat) void {
     }
     assert(seat.keyboard_groups.empty());
 
-    seat.link.remove();
     seat.link_sent.remove();
 
     seat.event_queue.deinit(util.gpa);
@@ -475,6 +485,7 @@ pub fn destroy(seat: *Seat) void {
     if (seat.drag != .none) seat.drag_destroy.link.remove();
     seat.request_set_primary_selection.link.remove();
 
+    server.input_manager.seats.remove(seat.ref.key);
     seat.wlr_seat.destroy();
     util.gpa.destroy(seat);
 }

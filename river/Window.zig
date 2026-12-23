@@ -355,7 +355,7 @@ pub fn destroy(window: *Window) void {
     assert(window.wlr_toplevel_handle == null);
 
     {
-        var it = server.input_manager.seats.iterator(.forward);
+        var it = server.input_manager.seats.iterator();
         while (it.next()) |seat| {
             assert(seat.focused != .window or seat.focused.window != window);
         }
@@ -1243,7 +1243,7 @@ pub fn unmap(window: *Window) void {
     server.wm.dirtyWindowing();
 
     {
-        var it = server.input_manager.seats.iterator(.forward);
+        var it = server.input_manager.seats.iterator();
         while (it.next()) |seat| {
             if (seat.focused == .window and seat.focused.window == window) {
                 seat.focus(.none);

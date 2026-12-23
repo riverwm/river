@@ -103,7 +103,7 @@ fn handleMap(listener: *wl.Listener(void)) void {
     log.debug("layer surface '{s}' mapped", .{wlr_layer_surface.namespace});
 
     if (wlr_layer_surface.current.keyboard_interactive == .on_demand) {
-        var it = server.input_manager.seats.iterator(.forward);
+        var it = server.input_manager.seats.iterator();
         while (it.next()) |seat| {
             if (seat.layer_shell.scheduled.focus != .exclusive) {
                 seat.layer_shell.scheduled.focus = .{ .non_exclusive = layer_surface.ref };
@@ -125,7 +125,7 @@ fn handleUnmap(listener: *wl.Listener(void)) void {
     layer_surface.configurable = false;
 
     {
-        var it = server.input_manager.seats.iterator(.forward);
+        var it = server.input_manager.seats.iterator();
         while (it.next()) |seat| {
             if (seat.focused == .layer_surface and seat.focused.layer_surface == layer_surface) {
                 seat.focus(.none);
