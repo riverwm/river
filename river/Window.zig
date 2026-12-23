@@ -222,17 +222,17 @@ wm_scheduled: struct {
     minimize_requested: bool = false,
     dirty_app_id: bool = false,
     dirty_title: bool = false,
-    pointer_move_requested: ?*Seat = null,
+    pointer_move_requested: ?Seat.Ref = null,
     pointer_resize_requested: ?struct {
-        seat: *Seat,
+        seat: Seat.Ref,
         edges: river.WindowV1.Edges,
     } = null,
     touch_move_requested: ?struct {
-        seat: *Seat,
+        seat: Seat.Ref,
         touch_id: i32,
     } = null,
     touch_resize_requested: ?struct {
-        seat: *Seat,
+        seat: Seat.Ref,
         touch_id: i32,
         edges: river.WindowV1.Edges,
     } = null,
@@ -546,31 +546,39 @@ pub fn manageStart(window: *Window) void {
                 scheduled.dirty_title = false;
             }
 
-            if (scheduled.pointer_move_requested) |seat| {
-                if (seat.object) |seat_v1| {
-                    window_v1.sendPointerMoveRequested(seat_v1);
+            if (scheduled.pointer_move_requested) |ref| {
+                if (ref.get()) |seat| {
+                    if (seat.object) |seat_v1| {
+                        window_v1.sendPointerMoveRequested(seat_v1);
+                    }
                 }
             }
             scheduled.pointer_move_requested = null;
             if (scheduled.pointer_resize_requested) |data| {
-                if (data.seat.object) |seat_v1| {
-                    window_v1.sendPointerResizeRequested(seat_v1, data.edges);
+                if (data.seat.get()) |seat| {
+                    if (seat.object) |seat_v1| {
+                        window_v1.sendPointerResizeRequested(seat_v1, data.edges);
+                    }
                 }
             }
             scheduled.pointer_resize_requested = null;
 
             if (scheduled.touch_move_requested) |data| {
-                if (data.seat.object) |seat_v1| {
-                    if (window_v1.getVersion() >= 6) {
-                        window_v1.sendTouchMoveRequested(seat_v1, data.touch_id);
+                if (data.seat.get()) |seat| {
+                    if (seat.object) |seat_v1| {
+                        if (window_v1.getVersion() >= 6) {
+                            window_v1.sendTouchMoveRequested(seat_v1, data.touch_id);
+                        }
                     }
                 }
             }
             scheduled.touch_move_requested = null;
             if (scheduled.touch_resize_requested) |data| {
-                if (data.seat.object) |seat_v1| {
-                    if (window_v1.getVersion() >= 6) {
-                        window_v1.sendTouchResizeRequested(seat_v1, data.touch_id, data.edges);
+                if (data.seat.get()) |seat| {
+                    if (seat.object) |seat_v1| {
+                        if (window_v1.getVersion() >= 6) {
+                            window_v1.sendTouchResizeRequested(seat_v1, data.touch_id, data.edges);
+                        }
                     }
                 }
             }

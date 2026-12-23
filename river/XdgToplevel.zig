@@ -430,11 +430,11 @@ fn handleRequestMove(
 
     // Moving windows with tablet tools is not yet supported.
     if (seat.wlr_seat.validatePointerGrabSerial(null, event.serial)) {
-        toplevel.window.wm_scheduled.pointer_move_requested = seat;
+        toplevel.window.wm_scheduled.pointer_move_requested = seat.ref;
         server.wm.dirtyWindowing();
     } else if (seat.validateTouchSerial(event.serial)) |touch_id| {
         toplevel.window.wm_scheduled.touch_move_requested = .{
-            .seat = seat,
+            .seat = seat.ref,
             .touch_id = touch_id,
         };
         server.wm.dirtyWindowing();
@@ -448,13 +448,13 @@ fn handleRequestResize(listener: *wl.Listener(*wlr.XdgToplevel.event.Resize), ev
     // Resizing windows with tablet tools is not yet supported.
     if (seat.wlr_seat.validatePointerGrabSerial(null, event.serial)) {
         toplevel.window.wm_scheduled.pointer_resize_requested = .{
-            .seat = seat,
+            .seat = seat.ref,
             .edges = @bitCast(event.edges),
         };
         server.wm.dirtyWindowing();
     } else if (seat.validateTouchSerial(event.serial)) |touch_id| {
         toplevel.window.wm_scheduled.touch_resize_requested = .{
-            .seat = seat,
+            .seat = seat.ref,
             .touch_id = touch_id,
             .edges = @bitCast(event.edges),
         };
