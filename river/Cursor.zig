@@ -72,6 +72,7 @@ const Image = union(enum) {
 mode: Mode = .passthrough,
 
 seat: *Seat,
+/// The visible cursor, position not synced to the window management state machine.
 wlr_cursor: *wlr.Cursor,
 
 /// Xcursor manager for the currently configured Xcursor theme.
@@ -351,18 +352,27 @@ pub fn opEndPointer(cursor: *Cursor) void {
     }
 }
 
-pub fn processMotionRelative(cursor: *Cursor, event: *const Seat.Event.PointerMotionRelative) void {
+/// Run when the event is queued, not synced to wm state machine.
+fn preprocessMotion(
+    cursor: *Cursor,
+    mapping: wlr.Box,
+    time_msec: u32,
+    delta_x: f64,
+    delta_y: f64,
+    unaccel_dx: f64,
+    unaccel_dy: f64,
+) void {
     server.input_manager.relative_pointer_manager.sendRelativeMotion(
         cursor.seat.wlr_seat,
-        @as(u64, event.time_msec) * 1000,
-        event.delta_x,
-        event.delta_y,
-        event.unaccel_dx,
-        event.unaccel_dy,
+        @as(u64, time_msec) * 1000,
+        delta_x,
+        delta_y,
+        unaccel_dx,
+        unaccel_dy,
     );
 
-    var dx: f64 = event.delta_x;
-    var dy: f64 = event.delta_y;
+    var dx: f64 = delta_x;
+    var dy: f64 = delta_y;
 
     if (cursor.constraint) |constraint| {
         if (constraint.state == .active) {
@@ -373,19 +383,19 @@ pub fn processMotionRelative(cursor: *Cursor, event: *const Seat.Event.PointerMo
         }
     }
 
-    cursor.move(&event.mapping, dx, dy);
+    cursor.move(&mapping, dx, dy);
 
     switch (cursor.mode) {
         .passthrough, .drag, .ignore, .down => {
             switch (cursor.mode) {
                 .passthrough, .drag => {
                     cursor.updateHovered();
-                    cursor.passthrough(event.time_msec);
+                    cursor.passthrough(time_msec);
                 },
                 .ignore => {},
                 .down => |data| {
                     cursor.seat.wlr_seat.pointerNotifyMotion(
-                        event.time_msec,
+                        time_msec,
                         data.sx + (cursor.wlr_cursor.x - data.lx),
                         data.sy + (cursor.wlr_cursor.y - data.ly),
                     );
@@ -448,20 +458,6 @@ fn updateHovered(cursor: *Cursor) void {
     if (cursor.seat.wm_scheduled.hovered != old) {
         server.wm.dirtyWindowing();
     }
-}
-
-pub fn processMotionAbsolute(cursor: *Cursor, event: *const Seat.Event.PointerMotionAbsolute) void {
-    const lx, const ly = util.absoluteToLayout(event.mapping, event.x, event.y);
-    const dx = lx - cursor.wlr_cursor.x;
-    const dy = ly - cursor.wlr_cursor.y;
-    cursor.processMotionRelative(&.{
-        .mapping = event.mapping,
-        .time_msec = event.time_msec,
-        .delta_x = dx,
-        .delta_y = dy,
-        .unaccel_dx = dx,
-        .unaccel_dy = dy,
-    });
 }
 
 pub fn processButton(cursor: *Cursor, event: *const Seat.Event.PointerButton) void {
@@ -677,24 +673,33 @@ fn passthrough(cursor: *Cursor, time: u32) void {
 fn queueMotionRelative(listener: *wl.Listener(*wlr.Pointer.event.Motion), event: *wlr.Pointer.event.Motion) void {
     const cursor: *Cursor = @fieldParentPtr("motion_relative", listener);
     const device: *InputDevice = @ptrCast(@alignCast(event.device.data));
-    cursor.seat.queueEvent(.{ .pointer_motion_relative = .{
-        .mapping = device.activeMapping(),
-        .time_msec = event.time_msec,
-        .delta_x = event.delta_x,
-        .delta_y = event.delta_y,
-        .unaccel_dx = event.unaccel_dx,
-        .unaccel_dy = event.unaccel_dy,
+
+    cursor.preprocessMotion(
+        device.activeMapping(),
+        event.time_msec,
+        event.delta_x,
+        event.delta_y,
+        event.unaccel_dx,
+        event.unaccel_dy,
+    );
+    cursor.seat.queueEvent(.{ .pointer_position = .{
+        .x = math.lossyCast(i32, cursor.wlr_cursor.x),
+        .y = math.lossyCast(i32, cursor.wlr_cursor.y),
     } }) catch {};
 }
 
 fn queueMotionAbsolute(listener: *wl.Listener(*wlr.Pointer.event.MotionAbsolute), event: *wlr.Pointer.event.MotionAbsolute) void {
     const cursor: *Cursor = @fieldParentPtr("motion_absolute", listener);
     const device: *InputDevice = @ptrCast(@alignCast(event.device.data));
-    cursor.seat.queueEvent(.{ .pointer_motion_absolute = .{
-        .mapping = device.activeMapping(),
-        .time_msec = event.time_msec,
-        .x = event.x,
-        .y = event.y,
+
+    const lx, const ly = util.absoluteToLayout(device.activeMapping(), event.x, event.y);
+    const dx = lx - cursor.wlr_cursor.x;
+    const dy = ly - cursor.wlr_cursor.y;
+
+    cursor.preprocessMotion(device.activeMapping(), event.time_msec, dx, dy, dx, dy);
+    cursor.seat.queueEvent(.{ .pointer_position = .{
+        .x = math.lossyCast(i32, cursor.wlr_cursor.x),
+        .y = math.lossyCast(i32, cursor.wlr_cursor.y),
     } }) catch {};
 }
 

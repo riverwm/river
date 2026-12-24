@@ -59,8 +59,7 @@ pub const Event = union(enum) {
         keymap: *xkb.Keymap,
     },
 
-    pointer_motion_relative: PointerMotionRelative,
-    pointer_motion_absolute: PointerMotionAbsolute,
+    pointer_position: PointerPosition,
     pointer_button: PointerButton,
     pointer_axis: PointerAxis,
     pointer_frame,
@@ -82,19 +81,9 @@ pub const Event = union(enum) {
     touch_cancel,
     touch_frame,
 
-    pub const PointerMotionRelative = struct {
-        mapping: wlr.Box,
-        time_msec: u32,
-        delta_x: f64,
-        delta_y: f64,
-        unaccel_dx: f64,
-        unaccel_dy: f64,
-    };
-    pub const PointerMotionAbsolute = struct {
-        mapping: wlr.Box,
-        time_msec: u32,
-        x: f64,
-        y: f64,
+    pub const PointerPosition = struct {
+        x: i32,
+        y: i32,
     };
     pub const PointerButton = struct {
         time_msec: u32,
@@ -267,6 +256,10 @@ wm_scheduled: struct {
     } = .none,
     op_release: bool = false,
     keyboard_input: bool = false,
+    /// These may be different from Cursor.wlr_cursor.x/y, the visual
+    /// cursor position is not synced to the wm state machine.
+    x: i32 = 0,
+    y: i32 = 0,
 } = .{},
 
 /// State sent to the wm in the latest manage sequence.
@@ -433,8 +426,7 @@ pub fn destroy(seat: *Seat) void {
                 data.keyboard.dropEvent();
                 data.keymap.unref();
             },
-            .pointer_motion_relative,
-            .pointer_motion_absolute,
+            .pointer_position,
             .pointer_button,
             .pointer_axis,
             .pointer_frame,
@@ -520,8 +512,10 @@ pub fn processEvents(seat: *Seat) void {
             .keyboard_modifiers => |ev| ev.keyboard.processModifiers(ev.modifiers),
             .keyboard_keymap => |ev| ev.keyboard.processKeymap(ev.keymap),
 
-            .pointer_motion_relative => |ev| seat.cursor.processMotionRelative(&ev),
-            .pointer_motion_absolute => |ev| seat.cursor.processMotionAbsolute(&ev),
+            .pointer_position => |ev| {
+                seat.wm_scheduled.x = ev.x;
+                seat.wm_scheduled.y = ev.y;
+            },
             .pointer_button => |ev| seat.cursor.processButton(&ev),
             .pointer_axis => |ev| seat.cursor.processAxis(&ev),
             .pointer_frame => seat.wlr_seat.pointerNotifyFrame(),
@@ -876,14 +870,15 @@ pub fn manageStart(seat: *Seat) void {
         }
 
         {
-            const x = math.lossyCast(i32, seat.cursor.wlr_cursor.x);
-            const y = math.lossyCast(i32, seat.cursor.wlr_cursor.y);
-            if (new or x != seat.wm_sent.x or y != seat.wm_sent.y) {
+            if (new or
+                seat.wm_scheduled.x != seat.wm_sent.x or
+                seat.wm_scheduled.y != seat.wm_sent.y)
+            {
                 if (seat_v1.getVersion() >= 2) {
-                    seat_v1.sendPointerPosition(x, y);
+                    seat_v1.sendPointerPosition(seat.wm_scheduled.x, seat.wm_scheduled.y);
                 }
-                seat.wm_sent.x = x;
-                seat.wm_sent.y = y;
+                seat.wm_sent.x = seat.wm_scheduled.x;
+                seat.wm_sent.y = seat.wm_scheduled.y;
             }
         }
 
@@ -907,9 +902,10 @@ pub fn manageStart(seat: *Seat) void {
         }
 
         if (seat.op) |*op| {
-            const x: i32 = @intFromFloat(seat.cursor.wlr_cursor.x);
-            const y: i32 = @intFromFloat(seat.cursor.wlr_cursor.y);
-            seat_v1.sendOpDelta(x - op.start_x, y - op.start_y);
+            seat_v1.sendOpDelta(
+                seat.wm_scheduled.x - op.start_x,
+                seat.wm_scheduled.y - op.start_y,
+            );
 
             if (seat.wm_scheduled.op_release and !op.sent_release) {
                 seat_v1.sendOpRelease();
@@ -1165,6 +1161,8 @@ pub fn manageFinish(seat: *Seat) void {
     if (seat.wm_requested.pointer_warp) |target| {
         seat.wm_requested.pointer_warp = null;
         seat.cursor.wlr_cursor.warpClosest(null, @floatFromInt(target.x), @floatFromInt(target.y));
+        seat.wm_scheduled.x = target.x;
+        seat.wm_scheduled.y = target.y;
         seat.cursor.updateState();
     }
 
@@ -1173,8 +1171,8 @@ pub fn manageFinish(seat: *Seat) void {
         .start_pointer => if (seat.op == null) {
             log.debug("start seat op pointer", .{});
             seat.op = .{
-                .start_x = @intFromFloat(seat.cursor.wlr_cursor.x),
-                .start_y = @intFromFloat(seat.cursor.wlr_cursor.y),
+                .start_x = seat.wm_scheduled.x,
+                .start_y = seat.wm_scheduled.y,
             };
             seat.cursor.opStartPointer();
         },
