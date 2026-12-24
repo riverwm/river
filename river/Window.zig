@@ -145,6 +145,39 @@ const RenderingRequested = struct {
     };
 };
 
+const TimeoutTracker = packed struct {
+    /// Set to true when the window misses 3 configure deadlines in a row.
+    /// Set to false when the window makes 3 configure deadlines in a row.
+    ignore: bool,
+    streak: u2,
+
+    const init: TimeoutTracker = .{ .ignore = false, .streak = 0 };
+
+    fn failure(t: *TimeoutTracker) void {
+        if (t.ignore) {
+            t.streak -|= 1;
+            return;
+        }
+        t.streak += 1;
+        if (t.streak == 3) {
+            t.ignore = true;
+            t.streak = 0;
+        }
+    }
+
+    fn success(t: *TimeoutTracker) void {
+        if (!t.ignore) {
+            t.streak -|= 1;
+            return;
+        }
+        t.streak += 1;
+        if (t.streak == 3) {
+            t.ignore = false;
+            t.streak = 0;
+        }
+    }
+};
+
 pub const Ref = packed struct {
     key: SlotMap(*Window).Key,
 
@@ -275,6 +308,8 @@ rendering_sent: struct {
 
 /// Rendering state requested by the wm.
 rendering_requested: RenderingRequested = .init,
+
+timeout_tracker: TimeoutTracker = .init,
 
 /// The currently rendered position/dimensions of the window in the scene graph
 box: wlr.Box = .{ .x = 0, .y = 0, .width = 0, .height = 0 },
@@ -887,7 +922,7 @@ pub fn manageFinish(window: *Window) bool {
         window.sendFrameDone();
     }
 
-    return track_configure;
+    return !window.timeout_tracker.ignore and track_configure;
 }
 
 pub fn renderStart(window: *Window) void {
@@ -895,6 +930,7 @@ pub fn renderStart(window: *Window) void {
         .toplevel => |*toplevel| {
             switch (toplevel.configure_state) {
                 .inflight, .acked => {
+                    window.timeout_tracker.failure();
                     // The transaction has timed out for the xdg toplevel, which means a commit
                     // in response to the configure with the inflight width/height has not yet
                     // been made. It may seem that we should therefore leave the current.box
@@ -920,6 +956,7 @@ pub fn renderStart(window: *Window) void {
                     }
                 },
                 .committed => {
+                    window.timeout_tracker.success();
                     toplevel.configure_state = .idle;
                 },
                 // A timed_out or timed_out_acked value is possible in the case of a

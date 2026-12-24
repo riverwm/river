@@ -366,7 +366,9 @@ fn handleCommit(listener: *wl.Listener(*wlr.Surface), _: *wlr.Surface) void {
             switch (toplevel.configure_state) {
                 .acked => {
                     toplevel.configure_state = .committed;
-                    server.wm.notifyConfigured();
+                    if (!window.timeout_tracker.ignore) {
+                        server.wm.notifyConfigured();
+                    }
                 },
                 .timed_out_acked => {
                     toplevel.configure_state = .idle;
