@@ -147,8 +147,10 @@ ref: Ref,
 /// Set to null when the wlr_output is destroyed.
 wlr_output: ?*wlr.Output,
 scene_output: ?*wlr.SceneOutput,
-/// Retries rendering after a failed commit, see handleFrame().
-retry_timer: *wl.EventSource,
+/// Retry failed commit after a short delay in milliseconds, with exponential backoff.
+/// A value of 0 indicates that the last commit succeeded.
+commit_retry_delay: u31 = 0,
+commit_retry_timer: *wl.EventSource,
 
 object: ?*river.OutputV1 = null,
 layer_shell: LayerShellOutput = .{},
@@ -186,7 +188,7 @@ rendering_requested: RenderingState = .init,
 current: State,
 rendering_current: RenderingState = .init,
 
-destroy: wl.Listener(*wlr.Output) = .init(handleDestroy),
+wlr_output_destroy: wl.Listener(*wlr.Output) = .init(handleWlrOutputDestroy),
 bind: wl.Listener(*wlr.Output.event.Bind) = .init(handleBind),
 request_state: wl.Listener(*wlr.Output.event.RequestState) = .init(handleRequestState),
 frame: wl.Listener(*wlr.Output) = .init(handleFrame),
@@ -212,8 +214,9 @@ pub fn create(wlr_output: *wlr.Output) !void {
     const key = try server.om.outputs.put(util.gpa, output);
     errdefer server.om.outputs.remove(key);
 
-    const retry_timer = try server.wl_server.getEventLoop().addTimer(*Output, handleRetryTimer, output);
-    errdefer retry_timer.remove();
+    const event_loop = server.wl_server.getEventLoop();
+    const commit_retry_timer = try event_loop.addTimer(*Output, handleCommitRetryTimer, output);
+    errdefer commit_retry_timer.remove();
 
     const initial: State = .{
         .state = .disabled_hard,
@@ -230,7 +233,7 @@ pub fn create(wlr_output: *wlr.Output) !void {
         .ref = .{ .key = key },
         .wlr_output = wlr_output,
         .scene_output = null,
-        .retry_timer = retry_timer,
+        .commit_retry_timer = commit_retry_timer,
         .scheduled = initial,
         .sent = initial,
         .current = initial,
@@ -245,8 +248,8 @@ pub fn create(wlr_output: *wlr.Output) !void {
     // This is part of a workaround for an upstream wlroots bug where certain valid
     // destroy orderings result in assertion failure.
     // TODO(wlroots) https://gitlab.freedesktop.org/wlroots/wlroots/-/work_items/4096
-    wlr_output.events.destroy.add(&output.destroy);
-    errdefer output.destroy.link.remove();
+    wlr_output.events.destroy.add(&output.wlr_output_destroy);
+    errdefer output.wlr_output_destroy.link.remove();
 
     output.scene_output = try server.scene.wlr_scene.createSceneOutput(wlr_output);
     errdefer comptime unreachable;
@@ -275,8 +278,15 @@ pub fn create(wlr_output: *wlr.Output) !void {
     server.wm.dirtyWindowing();
 }
 
-fn handleDestroy(listener: *wl.Listener(*wlr.Output), wlr_output: *wlr.Output) void {
-    const output: *Output = @fieldParentPtr("destroy", listener);
+fn destroy(output: *Output) void {
+    assert(output.wlr_output == null);
+    output.link_sent.remove();
+    server.om.outputs.remove(output.ref.key);
+    util.gpa.destroy(output);
+}
+
+fn handleWlrOutputDestroy(listener: *wl.Listener(*wlr.Output), wlr_output: *wlr.Output) void {
+    const output: *Output = @fieldParentPtr("wlr_output_destroy", listener);
 
     log.debug("wlr_output '{s}' destroyed", .{wlr_output.name});
 
@@ -288,7 +298,7 @@ fn handleDestroy(listener: *wl.Listener(*wlr.Output), wlr_output: *wlr.Output) v
     // to ensure that no output enter events for cursor surfaces will be sent by
     // wlroots during destruction.
     //
-    // We have guaranteed in Output.create() that our handleDestroy() listener
+    // We have guaranteed in Output.create() that our handleWlrOutputDestroy() listener
     // is first in the wlr_output's destroy listener list, so this workaround
     // is always applied before any other destroy listeners are called.
     //
@@ -316,12 +326,13 @@ fn handleDestroy(listener: *wl.Listener(*wlr.Output), wlr_output: *wlr.Output) v
         }
     }
 
-    output.destroy.link.remove();
+    output.commit_retry_timer.remove();
+
+    output.wlr_output_destroy.link.remove();
     output.bind.link.remove();
     output.request_state.link.remove();
     output.frame.link.remove();
     output.present.link.remove();
-    output.retry_timer.remove();
 
     wlr_output.data = null;
 
@@ -400,10 +411,7 @@ pub fn manageStart(output: *Output) void {
             output.sent = output.scheduled;
 
             if (output.scheduled.state == .destroying) {
-                assert(output.wlr_output == null);
-                output.link_sent.remove();
-                server.om.outputs.remove(output.ref.key);
-                util.gpa.destroy(output);
+                output.destroy();
             } else {
                 // Invalidate references to hard disabled outputs to simplify
                 // window management logic.
@@ -500,18 +508,29 @@ fn handleFrame(listener: *wl.Listener(*wlr.Output), wlr_output: *wlr.Output) voi
 
     output.renderAndCommit() catch |err| switch (err) {
         error.CommitFailed => {
-            log.err("output commit failed for {s}", .{wlr_output.name});
-            // wlroots won't emit another frame event until there is new damage,
-            // so retry shortly to make sure the failed frame's content is shown.
-            output.retry_timer.timerUpdate(10) catch wlr_output.scheduleFrame();
+            // Since wlroots won't emit another frame event until there is new damage,
+            // retry with exponential backoff to avoid getting stuck on transient failures.
+            if (output.commit_retry_delay == 0) {
+                output.commit_retry_delay = 8;
+            } else {
+                output.commit_retry_delay *|= 2;
+            }
+            log.err("output commit failed for {s}, retrying in {d}ms", .{
+                wlr_output.name,
+                output.commit_retry_delay,
+            });
+            output.commit_retry_timer.timerUpdate(output.commit_retry_delay) catch wlr_output.scheduleFrame();
+            return;
         },
     };
+    output.commit_retry_delay = 0;
+    output.commit_retry_timer.timerUpdate(0) catch {}; // Can't fail.
 
     var now = util.timestamp();
     output.scene_output.?.sendFrameDone(&now);
 }
 
-fn handleRetryTimer(output: *Output) c_int {
+fn handleCommitRetryTimer(output: *Output) c_int {
     output.wlr_output.?.scheduleFrame();
     return 0;
 }
