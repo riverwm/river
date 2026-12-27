@@ -74,6 +74,8 @@ mode: Mode = .passthrough,
 seat: *Seat,
 /// The visible cursor, position not synced to the window management state machine.
 wlr_cursor: *wlr.Cursor,
+/// Window hovered by the visible cursor, not synced to the window management state machine.
+hovered: ?Window.Ref = null,
 
 /// Xcursor manager for the currently configured Xcursor theme.
 xcursor_manager: *wlr.XcursorManager,
@@ -339,9 +341,9 @@ pub fn opStartPointer(cursor: *Cursor) void {
 }
 
 pub fn opEndPointer(cursor: *Cursor) void {
-    if (cursor.seat.op == null) return;
+    if (cursor.seat.op_pointer == null) return;
     log.debug("end seat op pointer", .{});
-    cursor.seat.op = null;
+    cursor.seat.op_pointer = null;
     if (cursor.pressed.count() == 0) {
         log.debug("entering cursor mode passthrough", .{});
         cursor.mode = .passthrough;
@@ -353,6 +355,8 @@ pub fn opEndPointer(cursor: *Cursor) void {
 }
 
 /// Run when the event is queued, not synced to wm state machine.
+/// This function must never directly modify scheduled windowing state.
+/// This function must never call server.wm.dirtyWindowing().
 fn preprocessMotion(
     cursor: *Cursor,
     mapping: wlr.Box,
@@ -409,7 +413,7 @@ fn preprocessMotion(
                 constraint.maybeActivate();
             }
         },
-        .op => server.wm.dirtyWindowingLazy(),
+        .op => {},
     }
 }
 
@@ -423,7 +427,6 @@ fn move(cursor: *const Cursor, mapping: *const wlr.Box, dx: f64, dy: f64) void {
 }
 
 fn updateHovered(cursor: *Cursor) void {
-    const old = cursor.seat.wm_scheduled.hovered;
     if (server.scene.at(cursor.wlr_cursor.x, cursor.wlr_cursor.y)) |result| {
         switch (result.data) {
             .window => |window| {
@@ -432,31 +435,27 @@ fn updateHovered(cursor: *Cursor) void {
                         // Exclude input regions of the toplevel that extend beyond the window
                         if (result.surface != null and result.surface.?.getRootSurface() == toplevel.wlr_toplevel.base.surface) {
                             if (window.box.containsPoint(cursor.wlr_cursor.x, cursor.wlr_cursor.y)) {
-                                cursor.seat.wm_scheduled.hovered = window.ref;
+                                cursor.hovered = window.ref;
                             }
                         } else {
-                            cursor.seat.wm_scheduled.hovered = window.ref;
+                            cursor.hovered = window.ref;
                         }
                     },
-                    .xwayland => cursor.seat.wm_scheduled.hovered = window.ref,
+                    .xwayland => cursor.hovered = window.ref,
                     .destroying => {},
                 }
             },
             .shell_surface, .lock_surface, .layer_surface => {
-                cursor.seat.wm_scheduled.hovered = null;
+                cursor.hovered = null;
             },
             .override_redirect => {
                 assert(build_options.xwayland);
                 assert(server.xwayland != null);
-                cursor.seat.wm_scheduled.hovered = null;
+                cursor.hovered = null;
             },
         }
     } else {
-        cursor.seat.wm_scheduled.hovered = null;
-    }
-
-    if (cursor.seat.wm_scheduled.hovered != old) {
-        server.wm.dirtyWindowing();
+        cursor.hovered = null;
     }
 }
 
@@ -685,6 +684,7 @@ fn queueMotionRelative(listener: *wl.Listener(*wlr.Pointer.event.Motion), event:
     cursor.seat.queueEvent(.{ .pointer_position = .{
         .x = math.lossyCast(i32, cursor.wlr_cursor.x),
         .y = math.lossyCast(i32, cursor.wlr_cursor.y),
+        .hovered = cursor.hovered,
     } }) catch {};
 }
 
@@ -700,6 +700,7 @@ fn queueMotionAbsolute(listener: *wl.Listener(*wlr.Pointer.event.MotionAbsolute)
     cursor.seat.queueEvent(.{ .pointer_position = .{
         .x = math.lossyCast(i32, cursor.wlr_cursor.x),
         .y = math.lossyCast(i32, cursor.wlr_cursor.y),
+        .hovered = cursor.hovered,
     } }) catch {};
 }
 

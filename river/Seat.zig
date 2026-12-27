@@ -84,6 +84,7 @@ pub const Event = union(enum) {
     pub const PointerPosition = struct {
         x: i32,
         y: i32,
+        hovered: ?Window.Ref,
     };
     pub const PointerButton = struct {
         time_msec: u32,
@@ -296,7 +297,7 @@ pointer_bindings: wl.list.Head(PointerBinding, .link),
 cursor: Cursor,
 
 /// Pointer operation
-op: ?struct {
+op_pointer: ?struct {
     sent_release: bool = false,
     /// Coordinates of the pointer cursor at the start of the operation.
     start_x: i32,
@@ -513,8 +514,14 @@ pub fn processEvents(seat: *Seat) void {
             .keyboard_keymap => |ev| ev.keyboard.processKeymap(ev.keymap),
 
             .pointer_position => |ev| {
+                if (seat.wm_scheduled.hovered != ev.hovered) {
+                    server.wm.dirtyWindowing();
+                } else if (seat.op_pointer != null) {
+                    server.wm.dirtyWindowingLazy();
+                }
                 seat.wm_scheduled.x = ev.x;
                 seat.wm_scheduled.y = ev.y;
+                seat.wm_scheduled.hovered = ev.hovered;
             },
             .pointer_button => |ev| seat.cursor.processButton(&ev),
             .pointer_axis => |ev| seat.cursor.processAxis(&ev),
@@ -815,7 +822,7 @@ pub fn manageStart(seat: *Seat) void {
     if (server.wm.object) |wm_v1| {
         const new = seat.object == null;
         const seat_v1 = seat.object orelse blk: {
-            assert(seat.op == null);
+            assert(seat.op_pointer == null);
             assert(seat.layer_shell.object == null);
             assert(seat.xkb_bindings_seat.object == null);
             assert(seat.xkb_bindings.empty());
@@ -901,7 +908,7 @@ pub fn manageStart(seat: *Seat) void {
             seat_v1.sendKeyboardInput();
         }
 
-        if (seat.op) |*op| {
+        if (seat.op_pointer) |*op| {
             seat_v1.sendOpDelta(
                 seat.wm_scheduled.x - op.start_x,
                 seat.wm_scheduled.y - op.start_y,
@@ -1002,7 +1009,7 @@ pub fn makeInert(seat: *Seat) void {
         seat_v1.setHandler(?*anyopaque, handleRequestInert, null, null);
         handleDestroy(seat_v1, seat);
     } else {
-        assert(seat.op == null);
+        assert(seat.op_pointer == null);
         assert(seat.layer_shell.object == null);
         assert(seat.xkb_bindings_seat.object == null);
         assert(seat.xkb_bindings.empty());
@@ -1168,9 +1175,9 @@ pub fn manageFinish(seat: *Seat) void {
 
     switch (seat.wm_requested.op) {
         .none => {},
-        .start_pointer => if (seat.op == null) {
+        .start_pointer => if (seat.op_pointer == null) {
             log.debug("start seat op pointer", .{});
-            seat.op = .{
+            seat.op_pointer = .{
                 .start_x = seat.wm_scheduled.x,
                 .start_y = seat.wm_scheduled.y,
             };
