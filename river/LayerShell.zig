@@ -137,15 +137,18 @@ fn handleNewSurface(_: *wl.Listener(*wlr.LayerSurfaceV1), wlr_layer_surface: *wl
     if (wlr_layer_surface.output == null) {
         var it = server.om.outputs.iterator();
         while (it.next()) |output| {
-            if (output.layer_shell.requested.default) {
+            if (output.layer_shell.requested.default and output.wlr_output != null) {
                 wlr_layer_surface.output = output.wlr_output;
                 break;
             }
         } else {
+            log.info("window manager did not set default layer surface output, choosing arbitrary output", .{});
             it = server.om.outputs.iterator();
-            if (it.next()) |output| {
-                log.info("window manager did not set default layer surface output, choosing arbitrary output", .{});
-                wlr_layer_surface.output = output.wlr_output;
+            while (it.next()) |output| {
+                if (output.wlr_output != null) {
+                    wlr_layer_surface.output = output.wlr_output;
+                    break;
+                }
             } else {
                 log.err("no output available for layer surface '{s}'", .{wlr_layer_surface.namespace});
                 wlr_layer_surface.destroy();
@@ -153,6 +156,7 @@ fn handleNewSurface(_: *wl.Listener(*wlr.LayerSurfaceV1), wlr_layer_surface: *wl
             }
         }
     }
+    assert(wlr_layer_surface.output != null);
 
     LayerSurface.create(wlr_layer_surface) catch {
         wlr_layer_surface.resource.postNoMemory();
