@@ -185,6 +185,13 @@ pub const SaveableSurfaces = struct {
         scene_buffer.setDestSize(buffer.dst_width, buffer.dst_height);
         scene_buffer.setSourceBox(&buffer.src_box);
         scene_buffer.setTransform(buffer.transform);
+        scene_buffer.setOpaqueRegion(&buffer.opaque_region);
+        scene_buffer.setOpacity(buffer.opacity);
+        scene_buffer.setFilterMode(buffer.filter_mode);
+        scene_buffer.setTransferFunction(buffer.transfer_function);
+        scene_buffer.setPrimaries(buffer.primaries);
+        scene_buffer.setColorEncoding(buffer.color_encoding);
+        scene_buffer.setColorRange(buffer.color_range);
     }
 
     pub fn dropSaved(surfaces: *SaveableSurfaces) void {

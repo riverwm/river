@@ -20,8 +20,8 @@
             .hash = "wayland-0.7.0-lQa1kuP8AQD5dW7_o-VKLVD_QbqXe7Zob78r2su7Pyex",
         },
         .wlroots = .{
-            .url = "https://codeberg.org/ifreund/zig-wlroots/archive/v0.20.3.tar.gz",
-            .hash = "wlroots-0.20.3-jmOlcsh0BACce9rpfvzUI4V3AalGg9GE0QQkvRFoHo1c",
+            .url = "git+https://codeberg.org/ifreund/zig-wlroots#6341a4c03b6de0eeee0a0af7f08d7d7fc7834b20",
+            .hash = "wlroots-0.20.4-dev-jmOlcv18BAAFxf3mSppX1VXulq7fxdzss7-_kquQoGDE",
         },
         .xkbcommon = .{
             .url = "https://codeberg.org/ifreund/zig-xkbcommon/archive/v0.5.0.tar.gz",
